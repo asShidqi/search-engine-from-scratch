@@ -1,0 +1,27 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Editor
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local index artifacts
+TP2/index/*
+TP2/tmp/*
+!TP2/index/.gitkeep
+!TP2/tmp/.gitkeep
+
+# Generated benchmark outputs
+reports/
