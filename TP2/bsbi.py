@@ -291,6 +291,117 @@ class BSBIIndex:
             docs = [(score, self.doc_id_map[doc_id]) for (doc_id, score) in scores.items()]
             return sorted(docs, key = lambda x: x[0], reverse = True)[:k]
 
+    def retrieve_wand_bm25(self, query, k = 10, k1 = 1.2, b = 0.75):
+        """
+        Melakukan Top-K BM25 retrieval dengan skema WAND.
+
+        WAND menggunakan upper bound per-term untuk melakukan pruning
+        candidate dokumen, sehingga tidak semua dokumen harus diskor penuh.
+        """
+        if len(self.term_id_map) == 0 or len(self.doc_id_map) == 0:
+            self.load()
+
+        terms = self._query_to_known_term_ids(query)
+        if len(terms) == 0:
+            return []
+
+        with InvertedIndexReader(self.index_name, self.postings_encoding, directory = self.output_dir) as merged_index:
+            N = len(merged_index.doc_length)
+            if N == 0:
+                return []
+
+            avgdl = merged_index.avg_doc_length
+            if avgdl == 0:
+                avgdl = sum(merged_index.doc_length.values()) / N
+            if avgdl == 0:
+                return []
+
+            postings_data = []
+            for term in terms:
+                if term not in merged_index.postings_dict:
+                    continue
+
+                df = merged_index.postings_dict[term][1]
+                idf = math.log((N - df + 0.5) / (df + 0.5) + 1)
+                postings, tf_list = merged_index.get_postings_list(term)
+                if len(postings) == 0:
+                    continue
+
+                max_tf = merged_index.term_max_tf.get(term, max(tf_list))
+                ub_denom = max_tf + k1 * (1 - b + b * (1 / avgdl))
+                upper_bound = 0
+                if ub_denom > 0:
+                    upper_bound = idf * ((max_tf * (k1 + 1)) / ub_denom)
+
+                postings_data.append({
+                    "term": term,
+                    "idf": idf,
+                    "upper_bound": upper_bound,
+                    "postings": postings,
+                    "tf_list": tf_list,
+                    "cursor": 0,
+                })
+
+            if len(postings_data) == 0:
+                return []
+
+            topk = []
+            threshold = 0.0
+
+            while True:
+                active = [entry for entry in postings_data if entry["cursor"] < len(entry["postings"])]
+                if len(active) == 0:
+                    break
+
+                active.sort(key = lambda e: e["postings"][e["cursor"]])
+
+                ub_sum = 0.0
+                pivot_pos = -1
+                pivot_doc = None
+                for i, entry in enumerate(active):
+                    ub_sum += entry["upper_bound"]
+                    pivot_doc = entry["postings"][entry["cursor"]]
+                    if ub_sum > threshold:
+                        pivot_pos = i
+                        break
+
+                if pivot_pos == -1:
+                    break
+
+                min_doc = active[0]["postings"][active[0]["cursor"]]
+
+                if min_doc == pivot_doc:
+                    score = 0.0
+                    for entry in active:
+                        cur = entry["cursor"]
+                        if entry["postings"][cur] == min_doc:
+                            tf = entry["tf_list"][cur]
+                            dl = merged_index.doc_length.get(min_doc, 0)
+                            denom = tf + k1 * (1 - b + b * (dl / avgdl))
+                            if denom > 0:
+                                score += entry["idf"] * ((tf * (k1 + 1)) / denom)
+                            entry["cursor"] += 1
+
+                    if score > 0:
+                        if len(topk) < k:
+                            heapq.heappush(topk, (score, min_doc))
+                            if len(topk) == k:
+                                threshold = topk[0][0]
+                        elif score > topk[0][0]:
+                            heapq.heapreplace(topk, (score, min_doc))
+                            threshold = topk[0][0]
+                else:
+                    target = pivot_doc
+                    for entry in active[:pivot_pos + 1]:
+                        cur = entry["cursor"]
+                        postings = entry["postings"]
+                        while cur < len(postings) and postings[cur] < target:
+                            cur += 1
+                        entry["cursor"] = cur
+
+            docs = [(score, self.doc_id_map[doc_id]) for (score, doc_id) in topk]
+            return sorted(docs, key = lambda x: x[0], reverse = True)
+
     def index(self):
         """
         Base indexing code

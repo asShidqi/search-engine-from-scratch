@@ -120,6 +120,8 @@ def eval(qrels, query_file = "queries.txt", k = 1000, method = "tfidf"):
       ranking = []
       if method == "bm25":
         results = BSBI_instance.retrieve_bm25(query, k = k)
+      elif method == "wand_bm25":
+        results = BSBI_instance.retrieve_wand_bm25(query, k = k)
       else:
         results = BSBI_instance.retrieve_tfidf(query, k = k)
 
