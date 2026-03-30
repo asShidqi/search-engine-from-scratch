@@ -1,5 +1,130 @@
 import array
 
+
+class EliasGammaPostings:
+    """
+    Bit-level postings compression using Elias-Gamma coding.
+
+    Elias-Gamma only supports positive integers, therefore values are shifted
+    by +1 before encoding and shifted back by -1 after decoding.
+    """
+
+    @staticmethod
+    def _gamma_encode_number(number):
+        if number <= 0:
+            raise ValueError("Elias-Gamma only supports positive integers")
+        binary = bin(number)[2:]
+        return ("0" * (len(binary) - 1)) + binary
+
+    @staticmethod
+    def _gamma_decode_bits(bitstream):
+        numbers = []
+        i = 0
+        n = len(bitstream)
+
+        while i < n:
+            zero_count = 0
+            while i < n and bitstream[i] == '0':
+                zero_count += 1
+                i += 1
+
+            if i >= n:
+                break
+
+            i += 1
+            total_len = zero_count + 1
+            suffix_len = total_len - 1
+
+            if i + suffix_len > n:
+                break
+
+            if suffix_len > 0:
+                suffix = bitstream[i:i + suffix_len]
+                i += suffix_len
+                number = int('1' + suffix, 2)
+            else:
+                number = 1
+
+            numbers.append(number)
+
+        return numbers
+
+    @staticmethod
+    def _encode_number_list(numbers):
+        if not numbers:
+            return bytes([0])
+
+        shifted = [number + 1 for number in numbers]
+        bitstream = ''.join(EliasGammaPostings._gamma_encode_number(num) for num in shifted)
+
+        padding = (8 - (len(bitstream) % 8)) % 8
+        bitstream += '0' * padding
+
+        payload = [padding]
+        for i in range(0, len(bitstream), 8):
+            payload.append(int(bitstream[i:i + 8], 2))
+
+        return bytes(payload)
+
+    @staticmethod
+    def _decode_number_list(encoded):
+        if not encoded:
+            return []
+
+        padding = encoded[0]
+        if len(encoded) == 1:
+            return []
+
+        bitstream = ''.join(format(byte, '08b') for byte in encoded[1:])
+        if padding > 0:
+            bitstream = bitstream[:-padding]
+
+        decoded_shifted = EliasGammaPostings._gamma_decode_bits(bitstream)
+        return [number - 1 for number in decoded_shifted]
+
+    @staticmethod
+    def encode(postings_list):
+        """
+        Encode postings_list using gap encoding + Elias-Gamma coding.
+        """
+        if not postings_list:
+            return bytes([0])
+
+        gap_postings_list = [postings_list[0]]
+        for i in range(1, len(postings_list)):
+            gap_postings_list.append(postings_list[i] - postings_list[i - 1])
+
+        return EliasGammaPostings._encode_number_list(gap_postings_list)
+
+    @staticmethod
+    def decode(encoded_postings_list):
+        """
+        Decode Elias-Gamma encoded postings_list and reconstruct from gaps.
+        """
+        gaps = EliasGammaPostings._decode_number_list(encoded_postings_list)
+        if not gaps:
+            return []
+
+        postings_list = [gaps[0]]
+        for gap in gaps[1:]:
+            postings_list.append(postings_list[-1] + gap)
+
+        return postings_list
+
+    @staticmethod
+    def encode_tf(tf_list):
+        """
+        Encode tf_list using Elias-Gamma coding (no gap conversion).
+        """
+        return EliasGammaPostings._encode_number_list(tf_list)
+
+    @staticmethod
+    def decode_tf(encoded_tf_list):
+        """
+        Decode Elias-Gamma encoded tf_list.
+        """
+        return EliasGammaPostings._decode_number_list(encoded_tf_list)
+
 class StandardPostings:
     """ 
     Class dengan static methods, untuk mengubah representasi postings list
@@ -241,7 +366,7 @@ if __name__ == '__main__':
     
     postings_list = [34, 67, 89, 454, 2345738]
     tf_list = [12, 10, 3, 4, 1]
-    for Postings in [StandardPostings, VBEPostings]:
+    for Postings in [StandardPostings, VBEPostings, EliasGammaPostings]:
         print(Postings.__name__)
         encoded_postings_list = Postings.encode(postings_list)
         encoded_tf_list = Postings.encode_tf(tf_list)
