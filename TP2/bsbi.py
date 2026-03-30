@@ -164,6 +164,20 @@ class BSBIIndex:
                 curr, postings, tf_list = t, postings_, tf_list_
         merged_index.append(curr, postings, tf_list)
 
+    def _query_to_known_term_ids(self, query):
+        """
+        Convert query string to existing term IDs only.
+
+        Using IdMap[...] with string keys can create new term IDs; retrieval
+        should ignore unknown terms instead.
+        """
+        terms = []
+        for word in query.split():
+            term_id = self.term_id_map.str_to_id.get(word)
+            if term_id is not None:
+                terms.append(term_id)
+        return terms
+
     def retrieve_tfidf(self, query, k = 10):
         """
         Melakukan Ranked Retrieval dengan skema TaaT (Term-at-a-Time).
@@ -203,7 +217,10 @@ class BSBIIndex:
         if len(self.term_id_map) == 0 or len(self.doc_id_map) == 0:
             self.load()
 
-        terms = [self.term_id_map[word] for word in query.split()]
+        terms = self._query_to_known_term_ids(query)
+        if len(terms) == 0:
+            return []
+
         with InvertedIndexReader(self.index_name, self.postings_encoding, directory=self.output_dir) as merged_index:
 
             scores = {}
@@ -220,6 +237,57 @@ class BSBIIndex:
                             scores[doc_id] += math.log(N / df) * (1 + math.log(tf))
 
             # Top-K
+            docs = [(score, self.doc_id_map[doc_id]) for (doc_id, score) in scores.items()]
+            return sorted(docs, key = lambda x: x[0], reverse = True)[:k]
+
+    def retrieve_bm25(self, query, k = 10, k1 = 1.2, b = 0.75):
+        """
+        Melakukan Ranked Retrieval dengan skema BM25.
+
+        score(D, Q) = sum_{t in Q} idf(t) *
+            ((tf(t,D) * (k1 + 1)) / (tf(t,D) + k1 * (1 - b + b * |D| / avgdl)))
+
+        Unknown terms pada query akan diabaikan.
+        """
+        if len(self.term_id_map) == 0 or len(self.doc_id_map) == 0:
+            self.load()
+
+        terms = self._query_to_known_term_ids(query)
+        if len(terms) == 0:
+            return []
+
+        with InvertedIndexReader(self.index_name, self.postings_encoding, directory=self.output_dir) as merged_index:
+            N = len(merged_index.doc_length)
+            if N == 0:
+                return []
+
+            avgdl = merged_index.avg_doc_length
+            if avgdl == 0:
+                avgdl = sum(merged_index.doc_length.values()) / N
+            if avgdl == 0:
+                return []
+
+            scores = {}
+            for term in terms:
+                if term not in merged_index.postings_dict:
+                    continue
+
+                df = merged_index.postings_dict[term][1]
+                idf = math.log((N - df + 0.5) / (df + 0.5) + 1)
+                postings, tf_list = merged_index.get_postings_list(term)
+
+                for i in range(len(postings)):
+                    doc_id, tf = postings[i], tf_list[i]
+                    dl = merged_index.doc_length.get(doc_id, 0)
+                    denom = tf + k1 * (1 - b + b * (dl / avgdl))
+                    if denom == 0:
+                        continue
+
+                    score = idf * ((tf * (k1 + 1)) / denom)
+                    if doc_id not in scores:
+                        scores[doc_id] = 0
+                    scores[doc_id] += score
+
             docs = [(score, self.doc_id_map[doc_id]) for (doc_id, score) in scores.items()]
             return sorted(docs, key = lambda x: x[0], reverse = True)[:k]
 

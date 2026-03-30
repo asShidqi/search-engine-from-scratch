@@ -58,6 +58,7 @@ class InvertedIndex:
         self.doc_length = {}    # key: doc ID (int), value: document length (number of tokens)
                                 # Ini nantinya akan berguna untuk normalisasi Score terhadap panjang
                                 # dokumen saat menghitung score dengan TF-IDF atau BM25
+        self.avg_doc_length = 0 # rata-rata panjang dokumen, dipakai untuk BM25
 
     def __enter__(self):
         """
@@ -84,7 +85,15 @@ class InvertedIndex:
 
         # Kita muat postings dict dan terms iterator dari file metadata
         with open(self.metadata_file_path, 'rb') as f:
-            self.postings_dict, self.terms, self.doc_length = pickle.load(f)
+            metadata = pickle.load(f)
+            if len(metadata) == 3:
+                self.postings_dict, self.terms, self.doc_length = metadata
+                if len(self.doc_length) > 0:
+                    self.avg_doc_length = sum(self.doc_length.values()) / len(self.doc_length)
+                else:
+                    self.avg_doc_length = 0
+            else:
+                self.postings_dict, self.terms, self.doc_length, self.avg_doc_length = metadata
             self.term_iter = self.terms.__iter__()
 
         return self
@@ -96,7 +105,7 @@ class InvertedIndex:
 
         # Menyimpan metadata (postings dict dan terms) ke file metadata dengan bantuan pickle
         with open(self.metadata_file_path, 'wb') as f:
-            pickle.dump([self.postings_dict, self.terms, self.doc_length], f)
+            pickle.dump([self.postings_dict, self.terms, self.doc_length, self.avg_doc_length], f)
 
 
 class InvertedIndexReader(InvertedIndex):
@@ -207,6 +216,10 @@ class InvertedIndexWriter(InvertedIndex):
             if doc_id not in self.doc_length:
                 self.doc_length[doc_id] = 0
             self.doc_length[doc_id] += freq
+        if len(self.doc_length) > 0:
+            self.avg_doc_length = sum(self.doc_length.values()) / len(self.doc_length)
+        else:
+            self.avg_doc_length = 0
 
         self.index_file.seek(0, os.SEEK_END)
         curr_position_in_byte = self.index_file.tell()
