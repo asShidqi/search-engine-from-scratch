@@ -1,4 +1,5 @@
 import re
+import math
 from bsbi import BSBIIndex
 from compression import VBEPostings
 
@@ -28,6 +29,47 @@ def rbp(ranking, p = 0.8):
     score += ranking[pos] * (p ** (i - 1))
   return (1 - p) * score
 
+def dcg(ranking, k = None):
+  """Menghitung Discounted Cumulative Gain (DCG)."""
+  if k is None:
+    k = len(ranking)
+
+  score = 0.
+  limit = min(k, len(ranking))
+  for i in range(limit):
+    rel = ranking[i]
+    if rel > 0:
+      score += rel / math.log2(i + 2)
+  return score
+
+def ndcg(ranking, num_relevant, k = None):
+  """Menghitung normalized DCG (nDCG)."""
+  if k is None:
+    k = len(ranking)
+
+  ideal_ranking = [1] * min(num_relevant, k)
+  ideal_score = dcg(ideal_ranking, k = k)
+  if ideal_score == 0:
+    return 0.
+  return dcg(ranking, k = k) / ideal_score
+
+def ap(ranking, k = None):
+  """Menghitung Average Precision (AP)."""
+  if k is None:
+    k = len(ranking)
+
+  limit = min(k, len(ranking))
+  rel_count = 0
+  precision_sum = 0.
+  for i in range(limit):
+    if ranking[i] == 1:
+      rel_count += 1
+      precision_sum += rel_count / (i + 1)
+
+  if rel_count == 0:
+    return 0.
+  return precision_sum / rel_count
+
 
 ######## >>>>> memuat qrels
 
@@ -53,7 +95,7 @@ def load_qrels(qrel_file = "qrels.txt", max_q_id = 30, max_doc_id = 1033):
 
 ######## >>>>> EVALUASI !
 
-def eval(qrels, query_file = "queries.txt", k = 1000):
+def eval(qrels, query_file = "queries.txt", k = 1000, method = "tfidf"):
   """ 
     loop ke semua 30 query, hitung score di setiap query,
     lalu hitung MEAN SCORE over those 30 queries.
@@ -65,6 +107,9 @@ def eval(qrels, query_file = "queries.txt", k = 1000):
 
   with open(query_file) as file:
     rbp_scores = []
+    dcg_scores = []
+    ndcg_scores = []
+    ap_scores = []
     for qline in file:
       parts = qline.strip().split()
       qid = parts[0]
@@ -73,13 +118,26 @@ def eval(qrels, query_file = "queries.txt", k = 1000):
       # HATI-HATI, doc id saat indexing bisa jadi berbeda dengan doc id
       # yang tertera di qrels
       ranking = []
-      for (score, doc) in BSBI_instance.retrieve_tfidf(query, k = k):
+      if method == "bm25":
+        results = BSBI_instance.retrieve_bm25(query, k = k)
+      else:
+        results = BSBI_instance.retrieve_tfidf(query, k = k)
+
+      for (score, doc) in results:
           did = int(re.search(r'\/.*\/.*\/(.*)\.txt', doc).group(1))
           ranking.append(qrels[qid][did])
-      rbp_scores.append(rbp(ranking))
 
-  print("Hasil evaluasi TF-IDF terhadap 30 queries")
-  print("RBP score =", sum(rbp_scores) / len(rbp_scores))
+      num_relevant = sum(qrels[qid].values())
+      rbp_scores.append(rbp(ranking))
+      dcg_scores.append(dcg(ranking, k = 10))
+      ndcg_scores.append(ndcg(ranking, num_relevant, k = 10))
+      ap_scores.append(ap(ranking, k = 1000))
+
+  print(f"Hasil evaluasi {method.upper()} terhadap 30 queries")
+  print("RBP score    =", sum(rbp_scores) / len(rbp_scores))
+  print("DCG@10       =", sum(dcg_scores) / len(dcg_scores))
+  print("nDCG@10      =", sum(ndcg_scores) / len(ndcg_scores))
+  print("AP@1000      =", sum(ap_scores) / len(ap_scores))
 
 if __name__ == '__main__':
   qrels = load_qrels()
