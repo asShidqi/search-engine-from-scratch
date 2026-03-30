@@ -130,6 +130,35 @@ class BSBIIndex:
             assoc_tf = [term_tf[term_id][doc_id] for doc_id in sorted_doc_id]
             index.append(term_id, sorted_doc_id, assoc_tf)
 
+    def spimi_invert_block(self, block_dir_relative, index):
+        """
+        Melakukan inversion langsung per-block dengan gaya SPIMI.
+
+        Berbeda dengan parse_block() + invert_write(), metode ini tidak
+        membuat list td_pairs global, melainkan langsung mengupdate dictionary
+        term->(doc->tf) ketika membaca token dokumen.
+        """
+        dir = "./" + self.data_dir + "/" + block_dir_relative
+        term_tf = {}
+
+        for filename in next(os.walk(dir))[2]:
+            docname = dir + "/" + filename
+            doc_id = self.doc_id_map[docname]
+
+            with open(docname, "r", encoding = "utf8", errors = "surrogateescape") as f:
+                for token in f.read().split():
+                    term_id = self.term_id_map[token]
+                    if term_id not in term_tf:
+                        term_tf[term_id] = {}
+                    if doc_id not in term_tf[term_id]:
+                        term_tf[term_id][doc_id] = 0
+                    term_tf[term_id][doc_id] += 1
+
+        for term_id in sorted(term_tf.keys()):
+            postings = sorted(term_tf[term_id].keys())
+            tf_list = [term_tf[term_id][doc_id] for doc_id in postings]
+            index.append(term_id, postings, tf_list)
+
     def merge(self, indices, merged_index):
         """
         Lakukan merging ke semua intermediate inverted indices menjadi
@@ -427,6 +456,27 @@ class BSBIIndex:
             with contextlib.ExitStack() as stack:
                 indices = [stack.enter_context(InvertedIndexReader(index_id, self.postings_encoding, directory=self.output_dir))
                                for index_id in self.intermediate_indices]
+                self.merge(indices, merged_index)
+
+    def index_spimi(self):
+        """
+        Alternative indexing mode: SPIMI-style direct block inversion.
+
+        Metode ini tetap menggunakan blok koleksi yang sama, namun setiap
+        block diproses dengan dictionary in-memory secara langsung tanpa td_pairs.
+        """
+        for block_dir_relative in tqdm(sorted(next(os.walk(self.data_dir))[1])):
+            index_id = 'spimi_intermediate_index_' + block_dir_relative
+            self.intermediate_indices.append(index_id)
+            with InvertedIndexWriter(index_id, self.postings_encoding, directory = self.output_dir) as index:
+                self.spimi_invert_block(block_dir_relative, index)
+
+        self.save()
+
+        with InvertedIndexWriter(self.index_name, self.postings_encoding, directory = self.output_dir) as merged_index:
+            with contextlib.ExitStack() as stack:
+                indices = [stack.enter_context(InvertedIndexReader(index_id, self.postings_encoding, directory=self.output_dir))
+                           for index_id in self.intermediate_indices]
                 self.merge(indices, merged_index)
 
 
