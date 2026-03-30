@@ -13,7 +13,9 @@ queries = ["alkylated with radioactive iodoacetate", \
            
 for query in queries:
     print("Query  : ", query)
+    method, results = BSBI_instance.retrieve_adaptive(query, k = 10)
     print("Results:")
-    for (score, doc) in BSBI_instance.retrieve_tfidf(query, k = 10):
+    print("Method :", method)
+    for (score, doc) in results:
         print(f"{doc:30} {score:>.3f}")
     print()

@@ -4,6 +4,7 @@ import contextlib
 import heapq
 import time
 import math
+from collections import Counter
 
 from index import InvertedIndexReader, InvertedIndexWriter
 from util import IdMap, sorted_merge_posts_and_tfs
@@ -430,6 +431,61 @@ class BSBIIndex:
 
             docs = [(score, self.doc_id_map[doc_id]) for (score, doc_id) in topk]
             return sorted(docs, key = lambda x: x[0], reverse = True)
+
+    def _extract_feedback_terms(self, docs, query, top_docs = 5, expansion_terms = 3):
+        """Extract expansion terms from top retrieved documents."""
+        query_terms = set(query.split())
+        term_counter = Counter()
+
+        for _, doc_path in docs[:top_docs]:
+            try:
+                with open(doc_path, "r", encoding = "utf8", errors = "surrogateescape") as f:
+                    tokens = f.read().split()
+                for token in tokens:
+                    if token not in query_terms:
+                        term_counter[token] += 1
+            except OSError:
+                continue
+
+        return [term for term, _ in term_counter.most_common(expansion_terms)]
+
+    def retrieve_adaptive(self, query, k = 10, initial_k = 100, expansion_terms = 3, alpha = 0.7):
+        """
+        Lightweight adaptive retrieval with two-stage BM25.
+
+        Stage 1:
+            Retrieve initial candidates using WAND BM25.
+        Stage 2:
+            Expand query from top documents (pseudo relevance feedback),
+            retrieve again, then fuse scores.
+
+        Returns
+        -------
+        Tuple[str, List[(float, str)]]
+            Selected method tag and final ranked documents.
+        """
+        budget = max(k, initial_k)
+        initial_results = self.retrieve_wand_bm25(query, k = budget)
+        if len(initial_results) == 0:
+            return ("adaptive_bm25_prf", [])
+
+        feedback_terms = self._extract_feedback_terms(initial_results, query, expansion_terms = expansion_terms)
+        if len(feedback_terms) == 0:
+            return ("adaptive_bm25_prf", initial_results[:k])
+
+        expanded_query = query + " " + " ".join(feedback_terms)
+        expanded_results = self.retrieve_wand_bm25(expanded_query, k = budget)
+
+        fused_scores = {}
+        for score, doc_path in initial_results:
+            fused_scores[doc_path] = fused_scores.get(doc_path, 0.0) + alpha * score
+
+        for score, doc_path in expanded_results:
+            fused_scores[doc_path] = fused_scores.get(doc_path, 0.0) + (1 - alpha) * score
+
+        fused_ranked = [(score, doc_path) for doc_path, score in fused_scores.items()]
+        fused_ranked.sort(key = lambda x: x[0], reverse = True)
+        return ("adaptive_bm25_prf", fused_ranked[:k])
 
     def index(self):
         """
