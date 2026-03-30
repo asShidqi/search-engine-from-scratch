@@ -1,36 +1,41 @@
-# TBI Search Engine from Scratch
+# TBI Search Engine
 
-This repository contains Programming Assignment 2 for the Information Retrieval course (TBI): building a search engine from scratch in Python.
+Python-based search engine project for Information Retrieval coursework.
 
 ## Recommended Repository Name
-Use a descriptive GitHub repository name instead of `TP2`, for example:
+
+Use a descriptive repository name instead of a generic label:
+
 - `tbi-search-engine-from-scratch` (recommended)
 - `ui-tbi-ir-search-engine`
 - `bsbi-bm25-wand-search-engine`
 
-## Assignment Deliverables
-- Source code must be stored on your GitHub repository.
-- Documentation must be written in English.
-- Documentation must highlight important features and explain usage.
-- Submission is done by emailing the GitHub link to the lecturer.
+## Implemented Highlights
 
-## Repository Layout
-- `TP2/collection/`: document collection used for indexing.
-- `TP2/index/`: final merged inverted index (generated).
-- `TP2/tmp/`: temporary intermediate indexes (generated).
-- `TP2/bsbi.py`: indexing pipeline and retrieval methods.
-- `TP2/compression.py`: postings compression algorithms.
+- BSBI indexing pipeline.
+- Elias-Gamma bit-level compression in addition to VBE.
+- TF-IDF, BM25, and WAND BM25 retrieval.
+- Adaptive retrieval (two-stage BM25 with pseudo relevance feedback).
+- Evaluation metrics: RBP, DCG, nDCG, AP.
+- Bonus indexing mode: SPIMI.
+
+## Project Structure
+
+- `TP2/collection/`: source document collection.
+- `TP2/index/`: generated merged index files.
+- `TP2/tmp/`: generated temporary intermediate indexes.
+- `TP2/bsbi.py`: indexing and retrieval logic.
+- `TP2/compression.py`: postings compression implementations.
 - `TP2/index.py`: inverted index reader/writer and metadata.
 - `TP2/util.py`: utility classes and helper functions.
-- `TP2/search.py`: retrieval example script.
-- `TP2/evaluation.py`: retrieval effectiveness evaluation.
-- `TP2/queries.txt`: evaluation query set.
+- `TP2/search.py`: retrieval demo script.
+- `TP2/evaluation.py`: evaluation pipeline.
+- `TP2/queries.txt`: query set.
 - `TP2/qrels.txt`: relevance judgments.
 
 ## Quick Start
-1. Build the index first.
-2. Run retrieval examples.
-3. Run evaluation metrics.
+
+Run from repository root:
 
 ```bash
 cd TP2
@@ -40,8 +45,7 @@ python evaluation.py
 ```
 
 ## Documentation
-Detailed usage and feature notes are available in:
+
 - `docs/USAGE.md`
 - `docs/FEATURES.md`
 - `docs/EVALUATION.md`
-- `docs/SUBMISSION.md`

@@ -1,17 +1,25 @@
-# Feature Checklist
+# Feature Overview
 
-This document maps implemented features to assignment requirements.
+This document maps implementation output to assignment requirements.
 
-## Core Requirements (100 points)
-- [ ] Add one additional bit-level compression algorithm besides VBE.
-- [ ] Add BM25 scoring with precomputed document statistics.
-- [ ] Add DCG, NDCG, and AP evaluation metrics.
-- [ ] Add WAND top-k retrieval to avoid scoring all documents.
+## Core Requirements
 
-## Bonus Targets
-- [ ] Add SPIMI indexing mode.
-- [ ] Add adaptive retrieval strategy (rule-based).
+1. Additional bit-level compression besides VBE
+Status: Implemented with Elias-Gamma in `compression.py`.
 
-## Current Status
-Implementation is in progress.
-Update this checklist as each feature is completed and verified.
+2. BM25 scoring with document statistics
+Status: Implemented in `bsbi.py` with persistent `doc_length` and `avg_doc_length` metadata in `index.py`.
+
+3. Additional evaluation metrics (DCG, nDCG, AP)
+Status: Implemented in `evaluation.py` and reported together with RBP.
+
+4. WAND top-k retrieval for BM25
+Status: Implemented in `bsbi.py` with index metadata support for term upper bounds.
+
+## Bonus Features
+
+1. SPIMI indexing mode
+Status: Implemented as `index_spimi()` in `bsbi.py`.
+
+2. Adaptive retrieval
+Status: Implemented as a two-stage BM25 strategy with pseudo relevance feedback in `bsbi.py`.
