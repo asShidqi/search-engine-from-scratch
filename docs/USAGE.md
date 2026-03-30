@@ -59,7 +59,3 @@ eval(qrels, method="bm25")
 eval(qrels, method="wand_bm25")
 eval(qrels, method="adaptive")
 ```
-
-## Notes
-- Always run indexing before retrieval and evaluation.
-- Collection files can be replaced with your own data, but keep directory structure consistent.
